@@ -105,7 +105,8 @@ ne les cherche à nouveau :
 | `DSOXLAB_TARGET` | Cible par défaut d'un lab `vm`, quand la session n'en fixe aucune |
 | `DSOXLAB_PAGER` | Pagineur de `course` et `challenge` (puis `PAGER`, défaut `less -RFX`) |
 | `DSOXLAB_LOG` | `DSOXLAB_LOG=debug` équivaut à `-vv` |
-| `DSOXLAB_HOST_READY_TIMEOUT` | Secondes d'attente d'un hôte fraîchement provisionné (défaut 180) |
+| `DSOXLAB_HOST_READY_TIMEOUT` | Secondes d'attente d'un hôte fraîchement provisionné (défaut 180, 1200 en émulation logicielle) |
+| `DSOXLAB_ACCEL` | Comment tournent les machines `kvm` : `kvm`, `tcg` (émulation logicielle par QEMU) ou `auto` (défaut : `kvm` si `/dev/kvm` existe, `tcg` sinon) |
 | `DSOXLAB_NO_UPDATE_CHECK` | À `1`, coupe l'avis quotidien de nouvelle version |
 | `DSOXLAB_PORTAL_LOCAL` | À `1`, accepte une `learning.portal_url` en `http` **vers localhost seulement**, pour qui écrit un portail. Désactivé par défaut, et jamais une décision du catalogue |
 | `DSOXLAB_OUTSCALE_PROFILE`, `DSOXLAB_AWS_PROFILE` | Profil d'identifiants de ces providers |

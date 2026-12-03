@@ -31,6 +31,7 @@ Windows et macOS.
 | [Le contrat v1](./contract-v1.fr.md) | `meta.yml` et `lab.yaml`, champ par champ, avec ce que la v1 garantit |
 | [Référence des commandes](./commands.fr.md) | Toutes les commandes, produites par la CLI elle-même |
 | [Où dsoxlab écrit](./files.fr.md) | Chaque fichier que dsoxlab crée, et les variables d'environnement qu'il lit |
+| [Les labs `vm` sous VirtualBox](./virtualbox.fr.md) | Toutes les commandes pour jouer les labs `vm` dans une VM VirtualBox sans virtualisation imbriquée, en émulation QEMU |
 | [L'infrastructure sans labs](./infra-only.fr.md) | Se servir de dsoxlab comme fournisseur de VM jetables, sans écrire le moindre exercice |
 | [La sortie machine](./machine-output.fr.md) | Ce que rend `--json`, champ par champ, et ce sur quoi on peut bâtir |
 | [Les codes de sortie](./exit-codes.fr.md) | Chaque code que la CLI rend, ce qu'il signifie et le geste qu'il appelle |

@@ -438,8 +438,40 @@ EXIT_HOTES_INJOIGNABLES = ExitCode.HOTES_INJOIGNABLES
 #: d'usage a mesuré un host prêt à 181 s, soit une seconde après l'abandon.
 HOST_READY_TIMEOUT_DEFAULT = 180.0
 
+#: Défaut en émulation logicielle (TCG, poste sans ``/dev/kvm``). QEMU y traduit
+#: chaque instruction : le démarrage jusqu'à ``sshd`` prend plusieurs minutes, et
+#: le délai de KVM abandonnerait une machine saine en plein boot.
+HOST_READY_TIMEOUT_EMULATION = 1200.0
 
-def _host_ready_timeout(explicite: float | None) -> float:
+#: Après combien de secondes sans ``sshd`` une machine est jugée coincée au boot,
+#: et réinitialisée une fois (voir ``_reset_kvm_domain``). Sous KVM, un boot
+#: normal répond bien avant ; en émulation, ce seuil réinitialiserait une machine
+#: qui démarre, et la condamnerait à recommencer : il est donc allongé.
+RESET_AFTER_DEFAULT = 60.0
+RESET_AFTER_EMULATION = 600.0
+
+
+def _en_emulation(repo_meta: RepoMetadata) -> bool:
+    """Les machines de ce dépôt tournent-elles en émulation logicielle ?"""
+    return getattr(repo_meta.infra, "provider", None) == "kvm" and libvirt.emulation()
+
+
+def _delais_d_attente(
+    repo_meta: RepoMetadata, timeout: float | None, reset_after: float | None,
+) -> tuple[float, float]:
+    """Le délai d'attente de SSH et le seuil du reset, allongés en émulation.
+
+    ``reset_after`` : secondes sans ``sshd`` avant un ``virsh reset`` unique.
+    ``None`` : 60 s sous KVM, 600 s en émulation, où un démarrage sain dépasse
+    largement la minute et serait sinon interrompu.
+    """
+    emulation = _en_emulation(repo_meta)
+    if reset_after is None:
+        reset_after = RESET_AFTER_EMULATION if emulation else RESET_AFTER_DEFAULT
+    return _host_ready_timeout(timeout, emulation=emulation), reset_after
+
+
+def _host_ready_timeout(explicite: float | None, *, emulation: bool = False) -> float:
     """Résout le délai d'attente : argument, puis variable d'env, puis défaut.
 
     Un délai en dur ne convient pas à tous les postes. Le matériel de l'apprenant
@@ -449,12 +481,16 @@ def _host_ready_timeout(explicite: float | None) -> float:
     Une valeur non numérique ou négative est ignorée au profit du défaut : sur
     ce chemin, un provision qui échoue parce qu'une variable est mal écrite
     serait bien pire que le délai qu'elle voulait corriger.
+
+    ``emulation`` ne change que le DÉFAUT : une valeur explicite, par argument ou
+    par la variable d'environnement, reste celle de l'utilisateur.
     """
     if explicite is not None:
         return explicite
+    defaut = HOST_READY_TIMEOUT_EMULATION if emulation else HOST_READY_TIMEOUT_DEFAULT
     brut = os.environ.get(HOST_READY_TIMEOUT_ENV, "").strip()
     if not brut:
-        return HOST_READY_TIMEOUT_DEFAULT
+        return defaut
     try:
         valeur = float(brut)
     except ValueError:
@@ -462,17 +498,17 @@ def _host_ready_timeout(explicite: float | None) -> float:
             "%s=%r is not a number: keeping %.0f s.",
             HOST_READY_TIMEOUT_ENV,
             brut,
-            HOST_READY_TIMEOUT_DEFAULT,
+            defaut,
         )
-        return HOST_READY_TIMEOUT_DEFAULT
+        return defaut
     if valeur <= 0:
         logger.warning(
             "%s=%r must be positive: keeping %.0f s.",
             HOST_READY_TIMEOUT_ENV,
             brut,
-            HOST_READY_TIMEOUT_DEFAULT,
+            defaut,
         )
-        return HOST_READY_TIMEOUT_DEFAULT
+        return defaut
     return valeur
 
 
@@ -552,7 +588,7 @@ def wait_for_hosts_ready(
     timeout: float | None = None,
     poll_interval: float = 3.0,
     connect_timeout: int = 8,
-    reset_after: float = 60.0,
+    reset_after: float | None = None,
     on_attempt: Callable[[str, int], None] | None = None,
 ) -> list[str]:
     """Attend que chaque host soit réellement utilisable après ``terraform apply``.
@@ -569,7 +605,7 @@ def wait_for_hosts_ready(
         repo_meta: métadonnées du dépôt (pour construire le ssh_config).
         hosts: FQDN à attendre (typiquement ``result.hosts`` du provision).
         timeout: délai global maximum, en secondes, par host. ``None`` (défaut)
-            résout par ``DSOXLAB_HOST_READY_TIMEOUT``, sinon 180 s.
+            résout par ``DSOXLAB_HOST_READY_TIMEOUT``, sinon 180 s (1200 en TCG).
         poll_interval: pause entre deux tentatives, en secondes.
         connect_timeout: ``ConnectTimeout`` SSH de chaque tentative, en secondes.
         on_attempt: callback ``(fqdn, numéro_tentative)`` pour l'affichage.
@@ -585,7 +621,7 @@ def wait_for_hosts_ready(
     if not hosts:
         return []
 
-    timeout = _host_ready_timeout(timeout)
+    timeout, reset_after = _delais_d_attente(repo_meta, timeout, reset_after)
 
     inventory = build_inventory(
         repo_meta, terraform_outputs=read_terraform_outputs(repo_meta)

@@ -7,6 +7,39 @@ Toutes les modifications notables du projet sont documentées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [0.12.0] - 2026-12-02
+
+### Ajouté
+
+- **Les labs `vm` tournent sans virtualisation matérielle, en émulation
+  logicielle par QEMU (TCG).** Sans `/dev/kvm` (une appliance sous VirtualBox
+  sans virtualisation imbriquée, un Windows où Hyper-V ou WSL2 garde VT-x pour
+  lui), aucun lab `vm` ne pouvait tourner : `doctor` disait qu'aucun provider ne
+  pouvait marcher ici. Le provider `kvm` démarre désormais ses machines en
+  `type='qemu'` et `cpu mode='maximum'` (le `-cpu max` de QEMU, AVX2 compris,
+  qu'exige AlmaLinux 10) quand `/dev/kvm` manque. Chaque lab se comporte de
+  même, mais lentement : mesuré sous VirtualBox 7.2 sans imbrication, une
+  machine AlmaLinux 10 atteint son invite de connexion en deux minutes et demie
+  environ.
+  - `doctor` prend `kvm` sur un tel poste, son contrôle « Virtualisation
+    matérielle » passe en disant le prix, et `doctor --fix` installe libvirt et
+    QEMU. Incus, qui ne sait pas émuler, n'est toujours pas proposé sans
+    `/dev/kvm`.
+  - `provision` dit que les machines sont émulées, attend SSH jusqu'à
+    20 minutes au lieu de 3, et ne réinitialise une machine muette qu'après
+    10 minutes au lieu d'une : l'ancien seuil réinitialisait une machine saine
+    en plein démarrage.
+  - `DSOXLAB_ACCEL=tcg` impose l'émulation là où `/dev/kvm` existe sans marcher
+    (l'imbrication partielle de VirtualBox), `DSOXLAB_ACCEL=kvm` la refuse.
+  - Une machine garde le mode de sa création : activer l'imbrication ensuite ne
+    recrée pas les machines qui tournent ; `destroy` puis `provision`, si.
+  - L'appliance installe libvirt et QEMU au premier démarrage même sans
+    `/dev/kvm`, et ses pages ne disent plus que les labs `vm` exigent
+    l'imbrication.
+  - Une nouvelle page, [Les labs `vm` sous VirtualBox](docs/virtualbox.fr.md),
+    rassemble toutes les commandes de ce cas, du dimensionnement de la VM aux
+    pannes.
+
 ## [0.11.6] - 2026-12-02
 
 ### Corrigé

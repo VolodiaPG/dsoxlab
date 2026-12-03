@@ -504,12 +504,21 @@ def test_requis_sur_un_catalogue_vm_a_provider_local(
     monkeypatch.setattr(doctor, "_pool_available_gb", lambda pool: 100)
     monkeypatch.setattr(doctor.platform, "machine", lambda: "x86_64")
     monkeypatch.setattr(doctor, "_KVM_DEVICE", tmp_path / "absent")
+    # L'émulation refusée : sans elle, /dev/kvm absent bloque toujours.
+    monkeypatch.setenv("DSOXLAB_ACCEL", "kvm")
 
     report = doctor.collect_checks(tmp_path, _repo("kvm", _infra()))
 
     assert _cles(report.required) >= _NOUVELLES_CLES
     # /dev/kvm absent : le diagnostic doit le porter en échec, pas en silence.
     assert "hw_virt" in {c.key for c in report.failing()}
+
+    # Émulation permise (le défaut) : le même poste fait tourner les VM en TCG,
+    # et le contrôle reste requis, mais vert.
+    monkeypatch.delenv("DSOXLAB_ACCEL")
+    report = doctor.collect_checks(tmp_path, _repo("kvm", _infra()))
+    assert "hw_virt" in _cles(report.required)
+    assert "hw_virt" not in {c.key for c in report.failing()}
 
 
 def test_absents_dun_catalogue_entierement_shell(

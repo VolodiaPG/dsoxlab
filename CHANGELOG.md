@@ -7,6 +7,34 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-12-02
+
+### Added
+
+- **`vm` labs run without hardware virtualization, under QEMU software
+  emulation (TCG).** Without `/dev/kvm` (an appliance in VirtualBox without
+  nested virtualization, a Windows where Hyper-V or WSL2 keeps VT-x to itself),
+  no `vm` lab could run: `doctor` reported that no provider could work here.
+  The `kvm` provider now starts its machines with `type='qemu'` and
+  `cpu mode='maximum'` (QEMU's `-cpu max`, AVX2 included, which AlmaLinux 10
+  requires) when `/dev/kvm` is missing. Every lab behaves the same, but slowly:
+  measured in VirtualBox 7.2 without nesting, an AlmaLinux 10 machine reaches
+  its login prompt in about two and a half minutes.
+  - `doctor` takes `kvm` on such a machine, its "Hardware virtualization" check
+    passes and says the price, and `doctor --fix` installs libvirt and QEMU.
+    Incus, which cannot emulate, is still not offered without `/dev/kvm`.
+  - `provision` says the machines are emulated, waits up to 20 minutes for SSH
+    instead of 3, and resets a machine that never answered after 10 minutes
+    instead of 1: the old threshold reset a healthy machine mid-boot.
+  - `DSOXLAB_ACCEL=tcg` forces emulation where `/dev/kvm` exists without
+    working (VirtualBox's partial nesting), `DSOXLAB_ACCEL=kvm` refuses it.
+  - A machine keeps the mode it was created in: enabling nesting later does
+    not recreate running machines; `destroy` then `provision` does.
+  - The appliance installs libvirt and QEMU at first boot even without
+    `/dev/kvm`, and its pages no longer say `vm` labs need nesting.
+  - A new page, [`vm` labs in VirtualBox](docs/virtualbox.md), gathers every
+    command for this setup, from sizing the VM to troubleshooting.
+
 ## [0.11.6] - 2026-12-02
 
 ### Fixed

@@ -103,10 +103,12 @@ of virtualization required.
    dsoxlab course premiers-pas
    ```
 
-`vm` labs need one more step, **nested virtualization**, which is enabled on
-your computer and not inside the machine: *Settings → System → Processor →
-Enable Nested VT-x/AMD-V*, appliance powered off. `dsoxlab doctor` says so when
-it is missing.
+`vm` labs run as they are, with their machines **emulated** by QEMU: complete,
+but slow (a few minutes for a machine to boot). **Nested virtualization** makes
+them fast, and is enabled on your computer, not inside the machine: *Settings →
+System → Processor → Enable Nested VT-x/AMD-V*, appliance powered off. On a
+Windows where Hyper-V or WSL2 holds the hypervisor, it cannot be enabled, and
+emulation is the way. `dsoxlab doctor` says which mode you are in.
 
 Every step in detail, the actual requirements and a troubleshooting table are
 on **[the appliance page](docs/appliance.md)**.

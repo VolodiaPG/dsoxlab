@@ -112,7 +112,7 @@ def _outillage_present(monkeypatch: pytest.MonkeyPatch) -> None:
     # `test_doctor_prerequis_vm.py`.
     monkeypatch.setattr(
         doctor, "_check_hw_virt",
-        lambda: doctor._check("hw_virt", True, "/dev/kvm"),
+        lambda provider="": doctor._check("hw_virt", True, "/dev/kvm"),
     )
     monkeypatch.setattr(
         doctor, "_check_cpu_arch",

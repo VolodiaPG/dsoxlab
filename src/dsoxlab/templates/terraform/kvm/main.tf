@@ -341,7 +341,10 @@ resource "libvirt_domain" "host" {
   # Posé à la CRÉATION seulement : voir le lifecycle en fin de ressource.
   autostart = var.autostart
   running   = true
-  type      = "kvm"
+  # `kvm`, ou `qemu` quand le poste n'a pas de virtualisation matérielle :
+  # QEMU émule alors la machine (TCG). Choisi par dsoxlab, voir
+  # infra/libvirt.py:acceleration.
+  type = var.domain_type
 
   os = {
     type         = "hvm"
@@ -400,8 +403,12 @@ resource "libvirt_domain" "host" {
   # x86_64 minimales. Or les kernels RHEL/AlmaLinux 10 et certaines
   # modules crypto exigent des instructions modernes → stuck dans
   # /init au premier chargement de module.
+  #
+  # En émulation, il n'y a pas de processeur hôte à exposer : `maximum` donne le
+  # `-cpu max` de QEMU, tout ce que TCG sait émuler (AVX2 compris depuis QEMU
+  # 7.2, ce qu'exige AlmaLinux 10).
   cpu = {
-    mode = "host-passthrough"
+    mode = var.cpu_mode
   }
 
   # Les disques se déclarent par CHEMIN DE FICHIER (`source.file`), jamais par
@@ -532,7 +539,13 @@ resource "libvirt_domain" "host" {
   # dmacvicar/libvirt 0.9.7). Terraform le pose à la création ; dsoxlab
   # l'aligne ensuite par `virsh autostart` (terraform._aligner_autostart_kvm),
   # comme il le fait déjà pour les baux DHCP du réseau.
+  #
+  # `type` et `cpu` non plus : ils suivent l'accélération du POSTE, qui change
+  # quand on active ou coupe la virtualisation imbriquée. Les mettre à jour
+  # recréerait des machines qui tournent, et l'apprenant perdrait son travail
+  # pour un réglage qu'il n'a pas touché. Une machine garde donc le mode de sa
+  # création ; `dsoxlab destroy` puis `provision` la refait dans le nouveau.
   lifecycle {
-    ignore_changes = [autostart]
+    ignore_changes = [autostart, type, cpu]
   }
 }

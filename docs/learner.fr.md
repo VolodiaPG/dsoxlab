@@ -83,9 +83,10 @@ et tout le catalogue Terraform aussi. Un lab **`vm`** démarre de vraies
 machines virtuelles à côté de vous, et votre machine doit donc pouvoir les
 faire tourner. Il lui faut **Linux avec KVM** : les hyperviseurs packagés sont
 KVM/libvirt et Incus. Sous macOS, aucun des deux n'existe, et les labs `vm`
-passent par [l'appliance](./appliance.fr.md). Dans une machine virtuelle, ils
-réclament en plus la virtualisation imbriquée, qui s'active sur l'hôte et non
-dans l'invité.
+passent par [l'appliance](./appliance.fr.md). Dans une machine virtuelle sans
+virtualisation imbriquée (qui s'active sur l'hôte et non dans l'invité), ils
+tournent quand même, leurs machines émulées par QEMU : complets, mais plusieurs
+fois plus lents.
 
 **Sous Windows 11, dsoxlab fonctionne dans WSL2**, labs `vm` compris.
 Installez une distribution Linux dans WSL2, puis dsoxlab dedans, comme sur

@@ -3,9 +3,10 @@
 # construction. Trois choses ne peuvent pas être figées dans une image :
 #
 #   1. la version de dsoxlab, qui serait périmée dès le correctif suivant ;
-#   2. les hyperviseurs, qui n'ont de sens que si l'hôte expose la virtualisation
-#      imbriquée. On ne le sait qu'à l'exécution, jamais à la construction : c'est
-#      la leçon de l'issue #91, et `doctor` sait désormais le dire ;
+#   2. les hyperviseurs, qui dépendent de ce que l'hôte expose : KVM et Incus
+#      avec la virtualisation imbriquée, QEMU en émulation logicielle (TCG) sans
+#      elle. On ne le sait qu'à l'exécution, jamais à la construction : c'est la
+#      leçon de l'issue #91, et `doctor` sait le dire ;
 #   3. le bureau, qui pèse près d'un gigaoctet et que tout le monde ne veut pas.
 #      L'installer ici ne coûte RIEN dans l'artefact distribué.
 #
@@ -217,75 +218,80 @@ fi
 
 annoncer "Étape 4 sur 5 : installation des hyperviseurs…"
 
-# ── 2. Les hyperviseurs, seulement s'ils peuvent servir ──────────────────────
+# ── 2. Les hyperviseurs, selon ce que l'hôte expose ──────────────────────────
 #
-# Sans /dev/kvm, les installer ne servirait à rien : les labs `vm` ne peuvent pas
-# tourner, et `dsoxlab doctor` dit que l'imbrication s'active sur l'hyperviseur
-# HÔTE, cette machine éteinte. Ce n'est donc PAS un échec : c'est un cas prévu,
-# et le marqueur se pose quand même.
+# Avec /dev/kvm : KVM et Incus. Sans lui — VirtualBox sans virtualisation
+# imbriquée, ou un Windows dont Hyper-V garde VT-x pour lui, le cas le plus
+# courant chez un apprenant — QEMU émule les machines (TCG) : lent, mais chaque
+# lab `vm` tourne. libvirt et QEMU s'installent donc dans les deux cas. Incus,
+# lui, ne démarre aucune VM sans /dev/kvm : il n'est installé qu'avec.
+#
+# Avant, rien ne s'installait sans /dev/kvm, et aucun lab `vm` n'était jouable.
+hyperviseurs="qemu-kvm qemu-utils ovmf libvirt-daemon-system libvirt-clients virtinst"
 if [ -e /dev/kvm ]; then
   echo "Virtualisation imbriquée disponible : installation de KVM et d'Incus…"
-  # `ovmf` est nommé explicitement, et ce n'est pas du zèle : sur Debian il n'est
-  # qu'une RECOMMANDATION de qemu-kvm, donc `--no-install-recommends` l'écarte.
-  # Sans lui, libvirt n'expose aucun firmware EFI et tout `provision` s'arrête net
-  # — mesuré dans l'appliance, où dsoxlab a nommé la cause en 2,3 secondes grâce
-  # au garde-fou de l'issue #234. Le message était juste ; c'est la recette qui
-  # avait tort.
-  # `qemu-utils` fournit `qemu-img`, sans lequel libvirt refuse de créer un volume
-  # qcow2 : « creation of non-raw file images is not supported without qemu-img ».
-  # Comme `ovmf`, ce n'est qu'une recommandation sur Debian, donc écartée par
-  # `--no-install-recommends`. Les deux ont été trouvés en provisionnant pour de
-  # vrai depuis l'appliance, pas en relisant la liste.
-  if etape hyperviseurs apt-get install -y --no-install-recommends \
-      qemu-kvm qemu-utils ovmf libvirt-daemon-system libvirt-clients virtinst \
-      incus; then
+  hyperviseurs="$hyperviseurs incus"
+else
+  echo "Pas de /dev/kvm : installation de QEMU, qui émulera les machines des labs « vm »."
+  echo "Elles seront lentes ; la virtualisation imbriquée, activée sur l'hyperviseur"
+  echo "HÔTE, cette machine éteinte, les rend rapides."
+fi
+# `ovmf` est nommé explicitement, et ce n'est pas du zèle : sur Debian il n'est
+# qu'une RECOMMANDATION de qemu-kvm, donc `--no-install-recommends` l'écarte.
+# Sans lui, libvirt n'expose aucun firmware EFI et tout `provision` s'arrête net
+# — mesuré dans l'appliance, où dsoxlab a nommé la cause en 2,3 secondes grâce
+# au garde-fou de l'issue #234. Le message était juste ; c'est la recette qui
+# avait tort.
+# `qemu-utils` fournit `qemu-img`, sans lequel libvirt refuse de créer un volume
+# qcow2 : « creation of non-raw file images is not supported without qemu-img ».
+# Comme `ovmf`, ce n'est qu'une recommandation sur Debian, donc écartée par
+# `--no-install-recommends`. Les deux ont été trouvés en provisionnant pour de
+# vrai depuis l'appliance, pas en relisant la liste.
+# shellcheck disable=SC2086 # la liste est faite pour être découpée
+if etape hyperviseurs apt-get install -y --no-install-recommends $hyperviseurs; then
 
-    # Les paquets Debian activent leurs propres services, mais pas dans la session
-    # qui vient de les installer : `doctor` répondait alors « virsh présent mais
-    # erreur (daemon arrêté ?) ». Mesuré dans l'appliance : après le redémarrage de
-    # fin de script, `libvirtd` et `incus.socket` sont actifs d'eux-mêmes. Ces
-    # `enable --now` ne servent donc qu'à rendre la machine utilisable AVANT ce
-    # redémarrage, et à ne pas dépendre d'un choix de paquet qui pourrait changer.
-    systemctl enable --now libvirtd.socket libvirtd 2>/dev/null || \
-      systemctl enable --now libvirtd 2>/dev/null || true
-    systemctl enable --now virtlogd.socket 2>/dev/null || true
-    systemctl enable --now incus.socket 2>/dev/null || true
+  # Les paquets Debian activent leurs propres services, mais pas dans la session
+  # qui vient de les installer : `doctor` répondait alors « virsh présent mais
+  # erreur (daemon arrêté ?) ». Mesuré dans l'appliance : après le redémarrage de
+  # fin de script, `libvirtd` et `incus.socket` sont actifs d'eux-mêmes. Ces
+  # `enable --now` ne servent donc qu'à rendre la machine utilisable AVANT ce
+  # redémarrage, et à ne pas dépendre d'un choix de paquet qui pourrait changer.
+  systemctl enable --now libvirtd.socket libvirtd 2>/dev/null || \
+    systemctl enable --now libvirtd 2>/dev/null || true
+  systemctl enable --now virtlogd.socket 2>/dev/null || true
+  systemctl enable --now incus.socket 2>/dev/null || true
 
-    # Les groupes : sans eux, `student` ne peut ni ouvrir /dev/kvm ni parler au
-    # daemon. C'est aussi la raison du redémarrage final, une appartenance de
-    # groupe ne prenant effet qu'à la session suivante.
-    for groupe in kvm libvirt incus-admin; do
-      getent group "$groupe" >/dev/null && adduser student "$groupe" >/dev/null || true
-    done
+  # Les groupes : sans eux, `student` ne peut ni ouvrir /dev/kvm ni parler au
+  # daemon. C'est aussi la raison du redémarrage final, une appartenance de
+  # groupe ne prenant effet qu'à la session suivante.
+  for groupe in kvm libvirt incus-admin; do
+    getent group "$groupe" >/dev/null && adduser student "$groupe" >/dev/null || true
+  done
 
-    # Le pool de stockage `default` : `dsoxlab doctor` le contrôle en REQUIS dès
-    # qu'un catalogue déclare des hôtes, et une Debian fraîche n'en définit aucun.
-    # Les quatre étapes comptent : `pool-define-as` seul laisse un pool défini mais
-    # ni construit ni démarré.
-    if virsh -c qemu:///system pool-info default >/dev/null 2>&1; then
-      virsh -c qemu:///system pool-start default 2>/dev/null || true
-    else
-      virsh -c qemu:///system pool-define-as default dir \
-        --target /var/lib/libvirt/images >/dev/null 2>&1 \
-        && virsh -c qemu:///system pool-build default >/dev/null 2>&1 \
-        && virsh -c qemu:///system pool-start default >/dev/null 2>&1 \
-        && virsh -c qemu:///system pool-autostart default >/dev/null 2>&1 \
-        && echo "Pool libvirt « default » défini, construit et démarré." || true
-    fi
-
-    # Incus a besoin d'être initialisé une fois, sinon son daemon tourne sans
-    # aucun pool et `provision` échoue sur « no storage pool found ».
-    if ! incus storage list >/dev/null 2>&1 || [ -z "$(incus storage list -f csv 2>/dev/null)" ]; then
-      incus admin init --minimal >/dev/null 2>&1 \
-        && echo "Incus initialisé (profil minimal)." || true
-    fi
+  # Le pool de stockage `default` : `dsoxlab doctor` le contrôle en REQUIS dès
+  # qu'un catalogue déclare des hôtes, et une Debian fraîche n'en définit aucun.
+  # Les quatre étapes comptent : `pool-define-as` seul laisse un pool défini mais
+  # ni construit ni démarré.
+  if virsh -c qemu:///system pool-info default >/dev/null 2>&1; then
+    virsh -c qemu:///system pool-start default 2>/dev/null || true
   else
-    echec="$echec hyperviseurs"
+    virsh -c qemu:///system pool-define-as default dir \
+      --target /var/lib/libvirt/images >/dev/null 2>&1 \
+      && virsh -c qemu:///system pool-build default >/dev/null 2>&1 \
+      && virsh -c qemu:///system pool-start default >/dev/null 2>&1 \
+      && virsh -c qemu:///system pool-autostart default >/dev/null 2>&1 \
+      && echo "Pool libvirt « default » défini, construit et démarré." || true
+  fi
+
+  # Incus a besoin d'être initialisé une fois, sinon son daemon tourne sans
+  # aucun pool et `provision` échoue sur « no storage pool found ».
+  if command -v incus >/dev/null \
+      && { ! incus storage list >/dev/null 2>&1 || [ -z "$(incus storage list -f csv 2>/dev/null)" ]; }; then
+    incus admin init --minimal >/dev/null 2>&1 \
+      && echo "Incus initialisé (profil minimal)." || true
   fi
 else
-  echo "Pas de /dev/kvm : les labs « shell » fonctionnent, les labs « vm » non."
-  echo "La virtualisation imbriquée s'active sur l'hyperviseur HÔTE, cette"
-  echo "machine éteinte. « dsoxlab doctor » le redira au besoin."
+  echec="$echec hyperviseurs"
 fi
 
 # ── 3. Le bureau ─────────────────────────────────────────────────────────────
@@ -481,7 +487,8 @@ cat > /etc/motd <<'MOTD'
   dsoxlab catalog add <url>   installer un catalogue de labs
   dsoxlab start <lab>         jouer un lab de bout en bout
 
-  Les labs « vm » demandent la virtualisation imbriquée, qui s'active sur
-  l'hyperviseur hôte, cette machine éteinte. « dsoxlab doctor » le dit.
+  Sans virtualisation imbriquée, les labs « vm » tournent en émulation :
+  lents, mais complets. L'imbrication, activée sur l'hyperviseur hôte,
+  cette machine éteinte, les rend rapides. « dsoxlab doctor » le dit.
 
 MOTD

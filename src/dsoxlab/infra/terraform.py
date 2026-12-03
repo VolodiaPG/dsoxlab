@@ -336,6 +336,9 @@ def _variables_du_provider(repo_meta: RepoMetadata) -> dict[str, Any]:
     # partir — au moment où l'absence de firmware compte vraiment.
     if provider == "kvm":
         variables["efi_loader"] = libvirt.efi_loader() or ""
+        # KVM, ou l'émulation logicielle sur un poste sans /dev/kvm : c'est une
+        # propriété du POSTE, jamais du catalogue, donc mesurée ici.
+        variables.update(libvirt.domaine_tf())
     # Le démarrage des machines avec l'hôte, sur demande seulement (issue #377).
     # outscale ne le déclare pas : une machine cloud n'a pas d'hôte qu'on
     # redémarre.
@@ -672,6 +675,15 @@ def _aligner_autostart_kvm(
     return avertissements
 
 
+def _avertissement_emulation(repo_meta: RepoMetadata) -> list[str]:
+    """Sans virtualisation matérielle, les machines démarrent quand même, mais
+    émulées : le dire AVANT les minutes d'attente, pour qu'on ne les prenne
+    pas pour une panne."""
+    if repo_meta.infra.provider == "kvm" and libvirt.emulation():
+        return [_("warn_emulation_logicielle")]
+    return []
+
+
 def _ensure_kvm_dhcp_leases(
     repo_meta: RepoMetadata, target_hosts: list[str] | None = None
 ) -> list[str]:
@@ -813,11 +825,11 @@ def apply(
 
     write_tfvars(repo_meta, demandes=target_hosts)
 
-    # Le réseau KVM est figé (lifecycle ignore_changes) : on pose ici les baux
-    # DHCP des hosts ajoutés après sa création, à chaud, sinon leur VM ne
-    # recevrait pas son IP statique. No-op au premier provision (réseau absent)
-    # et hors kvm. Voir _ensure_kvm_dhcp_leases.
+    # Le réseau KVM est figé (lifecycle ignore_changes) : les baux DHCP des hosts
+    # ajoutés après sa création se posent ici, à chaud, sinon leur VM n'aurait pas
+    # son IP statique. No-op au premier provision et hors kvm.
     avertissements = _ensure_kvm_dhcp_leases(repo_meta, target_hosts)
+    avertissements.extend(_avertissement_emulation(repo_meta))
 
     # Note : ``init`` n'est PAS appelé automatiquement ici. La CLI
     # ``dsoxlab provision`` l'appelle séparément (avec spinner) pour

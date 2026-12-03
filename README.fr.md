@@ -103,10 +103,13 @@ connaissance de la virtualisation n'est nécessaire.
    dsoxlab course premiers-pas
    ```
 
-Les labs `vm` demandent une étape de plus, la **virtualisation imbriquée**, qui
-s'active sur votre ordinateur et non dans la machine : *Configuration → Système
-→ Processeur → Activer VT-x/AMD-V imbriqué*, appliance éteinte. `dsoxlab
-doctor` le dit s'il manque.
+Les labs `vm` tournent tels quels, leurs machines **émulées** par QEMU :
+complets, mais lents (quelques minutes pour démarrer une machine). La
+**virtualisation imbriquée** les rend rapides, et s'active sur votre ordinateur
+et non dans la machine : *Configuration → Système → Processeur → Activer
+VT-x/AMD-V imbriqué*, appliance éteinte. Sur un Windows où Hyper-V ou WSL2 tient
+l'hyperviseur, elle ne peut pas l'être, et l'émulation est la voie. `dsoxlab
+doctor` dit dans quel mode vous êtes.
 
 Le détail de chaque étape, les prérequis chiffrés et un tableau de dépannage
 sont dans **[la page de l'appliance](docs/appliance.fr.md)**.

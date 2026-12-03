@@ -83,6 +83,7 @@ from .doctor_controles.kvm import (
     _hebergement,
     _sonde_virsh,
     _version_libvirt,
+    en_emulation,
 )
 from .doctor_controles.modele import (
     EXIT_DOCTOR_INDETERMINE,
@@ -340,16 +341,24 @@ def provider_recommande(
 def _hyperviseurs_possibles(candidates: list[str]) -> list[str]:
     """Les hyperviseurs locaux candidats que ce poste peut faire tourner.
 
-    Aucun sans ``/dev/kvm`` sur Linux. KVM est en plus écarté sur une
-    architecture que ses images ne servent pas.
+    Sans ``/dev/kvm``, KVM reste possible : QEMU émule alors la machine (TCG),
+    lentement mais fidèlement. Avant, un poste sans virtualisation matérielle
+    (WSL, VM VirtualBox sans imbrication, Windows dont Hyper-V garde VT-x) ne
+    pouvait jouer aucun lab ``vm``. Incus, lui, ne démarre pas de VM sans
+    ``/dev/kvm`` : il reste écarté. ``DSOXLAB_ACCEL=kvm`` refuse l'émulation, et
+    KVM redevient impossible sans le périphérique.
+
+    KVM est en plus écarté sur une architecture que ses images ne servent pas :
+    émuler du x86_64 sur un processeur ARM serait inutilisable.
     """
-    if platform.system() != "Linux" or not _kvm_present():
+    if platform.system() != "Linux":
         return []
     arch = platform.machine().lower()
+    materiel = _kvm_present()
+    kvm = arch in _PROVIDER_IMAGE_ARCHS["kvm"] and (materiel or en_emulation())
     return [
         nom for nom in candidates
-        if nom in _LOCAL_HYPERVISORS
-        and (nom != "kvm" or arch in _PROVIDER_IMAGE_ARCHS["kvm"])
+        if nom in _LOCAL_HYPERVISORS and (kvm if nom == "kvm" else materiel)
     ]
 
 
@@ -357,11 +366,14 @@ def _marche(nom: str, sondes: dict[str, Check]) -> bool:
     """L'hyperviseur répond, et l'utilisateur peut s'en servir.
 
     Le droit sur /dev/kvm ne compte que pour KVM, que qemu ouvre sous le compte
-    de l'utilisateur. Incus l'ouvre par son démon, en root.
+    de l'utilisateur. Incus l'ouvre par son démon, en root. En émulation, qemu
+    ne l'ouvre pas du tout.
     """
     if not sondes[nom].ok:
         return False
-    return nom != "kvm" or os.access(_KVM_DEVICE, os.R_OK | os.W_OK)
+    if nom != "kvm" or en_emulation():
+        return True
+    return os.access(_KVM_DEVICE, os.R_OK | os.W_OK)
 
 
 def _kvm_present() -> bool:
@@ -517,7 +529,7 @@ def _ranger_materiel_local(report: DoctorReport, ctx: _CeQueLeDepotDemande) -> N
     c'est une cause DIFFÉRENTE, pas le même rouge répété. Un provider distant
     provisionne ailleurs : rien de tout cela ne concerne alors ce poste.
     """
-    report.required.append(_check_hw_virt())
+    report.required.append(_check_hw_virt(ctx.active))
     report.required.append(_check_cpu_arch(ctx.active))
     if ctx.repo_meta is None:
         return

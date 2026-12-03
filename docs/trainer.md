@@ -93,10 +93,21 @@ concerned, and a catalog whose labs are all `shell` never calls it.
 
 ## Running dsoxlab inside a virtual machine
 
-A `vm` lab needs `/dev/kvm`. Inside a virtual machine, that means **nested
+A `vm` lab runs fast with `/dev/kvm`. Inside a virtual machine, that means **nested
 virtualization**, and nested virtualization is a property of the **host**, not of
 the guest: nothing installed in the guest can produce it. It is enabled outside,
 with the guest powered off.
+
+Without it, the `kvm` provider still works: QEMU **emulates** the machines (TCG,
+`type='qemu'` and `cpu mode='maximum'` in the domain). Every lab behaves the
+same, real kernel and disks included, but an AlmaLinux 10 machine takes about
+two and a half minutes to reach its login prompt (measured in VirtualBox 7.2,
+4 CPUs), and package installs slow down in proportion. `provision` then waits up
+to 20 minutes for SSH instead of 3. Incus cannot emulate: without `/dev/kvm`, it
+is not offered. `DSOXLAB_ACCEL=tcg` forces emulation where `/dev/kvm` exists but
+does not work (VirtualBox's partial nesting), and `DSOXLAB_ACCEL=kvm` refuses it.
+A machine keeps the mode it was created in: after changing it, `dsoxlab destroy`
+then `provision` recreates it.
 
 | Host | Where it is enabled |
 | --- | --- |

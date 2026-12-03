@@ -118,12 +118,25 @@ decompresses the disk.
 
 ## Step 4 — For `vm` labs: enable nested virtualization
 
-Skip this if you only want `shell` labs.
+**Optional since 0.12.0.** Without it, `vm` labs still run: the machines they
+start are then **emulated** by QEMU (TCG) instead of virtualized. Every lab
+works — real kernel, real disks, SELinux, LVM — but slowly.
+
+Measured on 2026-12-02 in VirtualBox 7.2 without nested virtualization (4 CPUs,
+6 GB): an AlmaLinux 10 machine reaches its login prompt in **about two and a
+half minutes**, where KVM takes a few seconds, and installing packages is slow
+in proportion. `dsoxlab doctor` says which mode you are in, and `provision`
+waits up to 20 minutes for a machine instead of 3.
+
+This is the path when nested virtualization **cannot** be enabled: on Windows,
+as soon as Hyper-V, WSL2, the Virtual Machine Platform or Memory Integrity is
+on, Windows keeps VT-x/AMD-V to itself and VirtualBox cannot pass it on.
+**[`vm` labs in VirtualBox](./virtualbox.md)** gathers every command for it.
 
 > **Read this before ticking the box.** Running KVM *inside VirtualBox* works
-> poorly, and we are working on it. VirtualBox exposes partial nested
-> virtualisation: enough for `/dev/kvm` to appear and for libvirt to agree to
-> start a machine, not enough for that machine to run correctly.
+> poorly. VirtualBox exposes partial nested virtualisation: enough for
+> `/dev/kvm` to appear and for libvirt to agree to start a machine, not enough
+> for that machine to run correctly.
 >
 > What it looks like, measured on 2026-10-10 with VirtualBox 7: `dsoxlab
 > provision` creates all three machines in two seconds, then one of them burns
@@ -131,16 +144,15 @@ Skip this if you only want `shell` labs.
 > out of 2048 requested. Adding memory and CPUs changes nothing (tried up to
 > 16 GB and 8 vCPUs), and the appliance eventually **freezes**.
 >
-> If you are after `vm` labs, prefer one of the two paths below. If you stay on
-> VirtualBox, `shell` labs work perfectly, and there are many of them: the
-> whole Terraform catalog, and a good share of the others.
+> If that happens to you, either untick the box, or keep it and force
+> emulation: `export DSOXLAB_ACCEL=tcg` in the appliance's `~/.bashrc`.
 
 | What you want to play | The solid path |
 | --- | --- |
 | `vm` labs, comfortably | **dsoxlab directly on your Linux machine** — `uv tool install dsoxlab`, native KVM, no nesting at all. This is the tool's primary use case |
 | `vm` labs, from a virtual machine | **the appliance under KVM/QEMU** rather than VirtualBox: the `.qcow2` is made for it, and KVM-inside-KVM behaves far better |
+| `vm` labs, in VirtualBox | **leave the box unticked**: the machines are emulated, slow but complete |
 | `shell` labs | **VirtualBox is fine**, and you can leave the box unticked |
-
 
 A `vm` lab starts real machines *inside* the appliance. Your computer therefore
 has to allow a virtual machine to launch others, which is set **outside** the
@@ -155,7 +167,7 @@ ticked](./assets/appliance-virtualbox-processeur.png)
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| **Nested VT-x/AMD-V** | ticked | without it, no `vm` lab starts at all |
+| **Nested VT-x/AMD-V** | ticked | without it, `vm` labs run under emulation: complete, but slow |
 | **Number of CPUs** | 4 | the image asks for it, but the import does not always carry it over |
 | **Processing Cap** | 100% | one import left it at **1%**: the machine is then not slow, it is unusable |
 
@@ -169,8 +181,8 @@ VBoxManage modifyvm "dsoxlab-appliance-<version>" --cpus 4 --cpuexecutioncap 100
 If the box is greyed out, there are two likely causes: on an Intel host, some
 VirtualBox versions only expose the setting from the command line; and on
 Windows, **Hyper-V must be disabled**, otherwise it keeps virtualisation to
-itself. If nothing helps, your CPU or your BIOS does not expose it: `shell`
-labs remain entirely playable.
+itself. If nothing helps, your CPU or your BIOS does not expose it: `vm` labs
+run under emulation, and `shell` labs are unaffected.
 
 ---
 
@@ -295,6 +307,8 @@ VM.*
 | The keyboard is QWERTY | images **up to 0.3.1** | since 0.3.2 the image ships **AZERTY**. On an earlier image: `sudo apt install console-setup keyboard-configuration && sudo dpkg-reconfigure keyboard-configuration` |
 | "Temporary failure in name resolution" | the VM has no network | **Settings → Network**, adapter 1 enabled, attached to **NAT** |
 | `dsoxlab doctor` reports missing nested virtualization | it is enabled on **your** computer, not inside the VM | [step 4](#step-4--for-vm-labs-enable-nested-virtualization), appliance powered off |
+| `doctor` says the VMs run under software emulation | no nested virtualization: expected, and not a failure | nothing to do; for speed, [step 4](#step-4--for-vm-labs-enable-nested-virtualization) |
+| A `vm` lab's machine burns a core at 100% and never answers | VirtualBox's partial nested virtualization | `export DSOXLAB_ACCEL=tcg`, then `dsoxlab destroy` and `provision` again |
 | `doctor` says "RAM: … available for … declared" | the VM is too small for this catalog | give it more memory, or play `shell` labs |
 | The import fails on an OVF error | incomplete download | check the SHA256 digest again |
 | VMware refuses the import: "SHA256 digest of file does not match manifest" | a defect in images **up to 0.2.5** — see below | use 0.3.0 or later, or import with `ovftool --skipManifestCheck` |

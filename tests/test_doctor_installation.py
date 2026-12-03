@@ -84,7 +84,7 @@ def _prerequis_materiels_ok(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     monkeypatch.setattr(
         doctor, "_check_hw_virt",
-        lambda: doctor._check("hw_virt", True, "/dev/kvm"),
+        lambda provider="": doctor._check("hw_virt", True, "/dev/kvm"),
     )
     monkeypatch.setattr(
         doctor, "_check_cpu_arch",

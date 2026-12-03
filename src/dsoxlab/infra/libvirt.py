@@ -517,3 +517,71 @@ def efi_loader() -> str | None:
     retenu = sans_secure_boot[0]
     logger.info("EFI loader discovered: %s", retenu)
     return retenu
+
+
+# ── Accélération : KVM, ou émulation logicielle (TCG) ─────────────────────────
+
+#: Le périphérique par lequel qemu accède à la virtualisation matérielle.
+#: Constante de module pour que les tests la déplacent.
+KVM_DEVICE = Path("/dev/kvm")
+
+#: Force le mode d'exécution des VM : ``kvm``, ``tcg``, ou ``auto`` (défaut).
+#:
+#: ``tcg`` sert là où ``/dev/kvm`` existe sans marcher : VirtualBox expose une
+#: virtualisation imbriquée partielle, assez pour que le périphérique apparaisse,
+#: pas assez pour qu'une VM tourne (mesuré le 2026-10-10, voir
+#: docs/appliance.md). C'est aussi le moyen d'éprouver l'émulation sur un poste
+#: qui a KVM. ``kvm`` refuse l'émulation : le poste qui l'exige échoue alors
+#: tôt, au lieu de démarrer des machines vingt fois plus lentes.
+ACCEL_ENV = "DSOXLAB_ACCEL"
+
+#: Les deux modes. ``kvm`` : virtualisation matérielle. ``tcg`` : le générateur
+#: de code de QEMU traduit chaque instruction, sans aucune aide du processeur.
+ACCEL_KVM = "kvm"
+ACCEL_TCG = "tcg"
+
+
+def acceleration(device: Path | None = None) -> str:
+    """Le mode dans lequel les VM de ce poste tourneront : ``kvm`` ou ``tcg``.
+
+    Sans ``/dev/kvm`` — WSL sans imbrication, VM VirtualBox ou VMware sans
+    VT-x/AMD-V exposé, poste dont Hyper-V garde la virtualisation pour lui —
+    QEMU sait encore exécuter une VM x86_64 en l'émulant. C'est lent (le démarrage
+    prend plusieurs minutes, une installation de paquets d'autant plus), mais
+    chaque lab reste fidèle : vrai noyau, vrais disques, SELinux, LVM. Avant,
+    ces postes ne pouvaient jouer aucun lab ``vm``.
+
+    ``DSOXLAB_ACCEL`` l'emporte sur la détection ; une valeur inconnue est
+    ignorée, avec un avertissement, plutôt que de faire échouer ``provision``.
+
+    ``device`` : le périphérique à mesurer, ``KVM_DEVICE`` par défaut. ``doctor``
+    passe le sien, pour juger le poste qu'il a mesuré.
+    """
+    voulu = os.environ.get(ACCEL_ENV, "").strip().lower()
+    if voulu in (ACCEL_KVM, ACCEL_TCG):
+        return voulu
+    if voulu not in ("", "auto"):
+        logger.warning("%s=%r is not kvm, tcg or auto: detecting.", ACCEL_ENV, voulu)
+    return ACCEL_KVM if (device or KVM_DEVICE).exists() else ACCEL_TCG
+
+
+def emulation() -> bool:
+    """Les VM de ce poste tourneront-elles en émulation logicielle ?"""
+    return acceleration() == ACCEL_TCG
+
+
+def domaine_tf(accel: str | None = None) -> dict[str, str]:
+    """Les variables du template kvm qui dépendent de l'accélération.
+
+    - ``domain_type`` : ``kvm``, ou ``qemu`` pour l'émulation. Sur un poste sans
+      ``/dev/kvm``, ``type='kvm'`` échoue au démarrage du domaine (« could not
+      find capabilities for domaintype=kvm »).
+    - ``cpu_mode`` : ``host-passthrough`` n'existe pas sans KVM : il n'y a pas
+      de processeur hôte à exposer. ``maximum`` (libvirt 7.1+) donne à QEMU son
+      ``-cpu max``, c'est-à-dire tout ce que TCG sait émuler, AVX2 compris depuis
+      QEMU 7.2 : c'est ce qu'exige AlmaLinux 10 (x86-64-v3). ``qemu64``, le
+      défaut, bloquerait ses kernels dans ``/init``, comme sans passthrough.
+    """
+    if (accel or acceleration()) == ACCEL_TCG:
+        return {"domain_type": "qemu", "cpu_mode": "maximum"}
+    return {"domain_type": "kvm", "cpu_mode": "host-passthrough"}

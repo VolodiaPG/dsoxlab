@@ -124,7 +124,8 @@ def test_le_template_fige_autostart_dans_terraform() -> None:
     kvm = (GABARITS / "kvm" / "main.tf").read_text(encoding="utf-8")
     domaine = kvm[kvm.index('resource "libvirt_domain" "host"'):]
     domaine = domaine[:domaine.index("\n}\n")]
-    assert re.search(r"lifecycle\s*\{\s*ignore_changes\s*=\s*\[autostart\]\s*\}", domaine)
+    figes = re.search(r"lifecycle\s*\{\s*ignore_changes\s*=\s*\[([^\]]*)\]\s*\}", domaine)
+    assert figes and "autostart" in {a.strip() for a in figes.group(1).split(",")}
 
 
 @pytest.mark.parametrize(("valeur", "attendu"), [

@@ -66,12 +66,38 @@ def test_un_kvm_sans_droit_sur_le_peripherique_ne_marche_pas_encore(
     assert doctor.provider_recommande(["kvm", "incus"], _sondes(True, True)) == "incus"
 
 
-def test_sans_virtualisation_seul_un_provider_distant_est_propose(
+def test_sans_virtualisation_ni_emulation_seul_un_provider_distant_est_propose(
     poste_linux: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """``DSOXLAB_ACCEL=kvm`` refuse l'émulation : sans /dev/kvm, aucun hyperviseur
+    local ne marchera, et ``--fix`` n'a pas à installer KVM en vain (#411)."""
     poste_linux.unlink()
+    monkeypatch.setenv("DSOXLAB_ACCEL", "kvm")
     assert doctor.provider_recommande(["kvm", "incus", "outscale"], _sondes(True, True)) == "outscale"
     assert doctor.provider_recommande(["kvm", "incus"], _sondes(True, True)) == ""
+
+
+def test_sans_virtualisation_kvm_reste_possible_par_emulation(
+    poste_linux: Path,
+) -> None:
+    """Sans /dev/kvm (VirtualBox sans imbrication, Windows dont Hyper-V garde
+    VT-x), QEMU émule la machine : KVM reste recommandé, Incus non, puisqu'il ne
+    démarre aucune VM sans le périphérique. Le droit sur /dev/kvm ne compte
+    plus : qemu ne l'ouvre pas."""
+    poste_linux.unlink()
+    assert doctor.provider_recommande(["incus", "kvm"], _sondes(False, True)) == "kvm"
+    assert doctor.provider_recommande(["kvm", "incus", "outscale"], _sondes(True, True)) == "kvm"
+    assert doctor.provider_recommande(["incus", "outscale"], _sondes(False, True)) == "outscale"
+    assert doctor.provider_recommande(["incus"], _sondes(False, True)) == ""
+
+
+def test_l_emulation_ne_sert_pas_une_architecture_etrangere(
+    poste_linux: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Émuler du x86_64 sur un processeur ARM serait inutilisable."""
+    poste_linux.unlink()
+    monkeypatch.setattr(doctor.platform, "machine", lambda: "aarch64")
+    assert doctor.provider_recommande(["kvm", "incus"], _sondes(False, False)) == ""
 
 
 def test_aucun_candidat_aucune_recommandation() -> None:
@@ -109,10 +135,25 @@ def _lab_vm() -> LabDefinition:
 def poste_sans_virtualisation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Sans /dev/kvm, et l'émulation refusée (``DSOXLAB_ACCEL=kvm``) : c'est le
+    seul cas où aucun hyperviseur local ne peut tourner sur un Linux x86_64.
+    L'émulation permise a ses propres tests, plus bas."""
+    _sans_kvm(tmp_path, monkeypatch)
+    monkeypatch.setenv("DSOXLAB_ACCEL", "kvm")
+
+
+def _sans_kvm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(doctor, "_KVM_DEVICE", tmp_path / "absent")
     monkeypatch.setattr(doctor.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(doctor.platform, "machine", lambda: "x86_64")
     monkeypatch.setattr(doctor, "_hypervisor_checks", lambda: _sondes(False, False))
     monkeypatch.setattr(doctor, "get_all_labs", lambda root: [_lab_vm()])
+
+
+@pytest.fixture
+def poste_en_emulation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sans /dev/kvm, émulation permise : l'appliance VirtualBox sans imbrication."""
+    _sans_kvm(tmp_path, monkeypatch)
 
 
 def test_le_diagnostic_dit_pourquoi_aucun_provider_ne_convient(
@@ -254,3 +295,62 @@ def test_avec_dev_kvm_le_socle_kvm_reste_au_plan(
     assert "kvm" in {e.cle for e in plan.root}
     composants = variables_du_poste(plan.root, "student", "socle", kvm_possible=True)["composants"]
     assert {"kvm", "efi", "groupes", "pool"} <= set(composants)
+
+
+# ── sans /dev/kvm, l'émulation logicielle (TCG) ─────────────────────────────
+
+
+def test_en_emulation_le_diagnostic_prend_kvm_et_dit_le_prix(
+    tmp_path: Path, poste_en_emulation: None,
+) -> None:
+    """Mesuré le 2026-12-02 dans une VM VirtualBox sans virtualisation
+    imbriquée (catalogue linux) : avant, « aucun provider ne peut tourner ici » ;
+    désormais KVM, et la virtualisation matérielle passe en disant le prix."""
+    report = doctor.collect_checks(tmp_path, _catalogue_vm(["kvm", "incus"]))
+    requis = {c.key: c for c in report.required}
+
+    assert report.provider == "kvm"
+    assert report.kvm_possible
+    assert requis["hw_virt"].ok
+    assert requis["hw_virt"].detail == doctor._(
+        "detail_hw_virt_emulation", device=tmp_path / "absent",
+    )
+    assert doctor._("doctor_note_aucun_provider_compatible") not in report.notes
+
+
+def test_en_emulation_le_fix_installe_le_socle_kvm(
+    tmp_path: Path, poste_en_emulation: None, sondes_avec_remedes: None,
+) -> None:
+    """Le pendant de test_le_fix_n_installe_pas_kvm_sans_dev_kvm : l'émulation
+    permise, libvirt et QEMU servent, donc --fix les installe."""
+    from dsoxlab.services.remediation import planifier
+
+    report = doctor.collect_checks(tmp_path, _catalogue_vm(["kvm", "incus"]))
+    plan = planifier(report, actions={"provider": lambda: None})
+
+    assert "kvm" in {e.cle for e in plan.root}
+
+
+def test_un_incus_fixe_sans_dev_kvm_reste_en_echec(
+    tmp_path: Path, poste_en_emulation: None,
+) -> None:
+    """Incus ne sait pas émuler : choisi, son absence de /dev/kvm reste requise."""
+    meta = RepoMetadata(
+        id="demo", category="demo",
+        infra=InfraDefinition(provider="incus", providers_available=["kvm", "incus"]),
+    )
+    report = doctor.collect_checks(tmp_path, meta)
+
+    assert "hw_virt" in {c.key for c in report.failing()}
+
+
+def test_l_emulation_forcee_se_dit_meme_avec_dev_kvm(
+    tmp_path: Path, poste_linux: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``DSOXLAB_ACCEL=tcg`` : la VirtualBox dont l'imbrication fait apparaître
+    /dev/kvm sans faire tourner de VM."""
+    monkeypatch.setenv("DSOXLAB_ACCEL", "tcg")
+    check = doctor._check_hw_virt("kvm")
+
+    assert check.ok
+    assert check.detail == doctor._("detail_hw_virt_emulation_forcee", device=poste_linux)

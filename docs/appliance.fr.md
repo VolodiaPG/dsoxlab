@@ -123,13 +123,28 @@ décompresse le disque pendant ce temps.
 
 ## Étape 4 — Pour les labs `vm` : activer la virtualisation imbriquée
 
-À sauter si vous ne visez que les labs `shell`.
+**Facultative depuis la 0.12.0.** Sans elle, les labs `vm` tournent quand même :
+les machines qu'ils démarrent sont alors **émulées** par QEMU (TCG) au lieu
+d'être virtualisées. Tous les labs fonctionnent — vrai noyau, vrais disques,
+SELinux, LVM — mais lentement.
+
+Mesuré le 2026-12-02 sous VirtualBox 7.2 sans virtualisation imbriquée
+(4 processeurs, 6 Go) : une machine AlmaLinux 10 atteint son invite de connexion
+en **deux minutes et demie environ**, là où KVM met quelques secondes, et
+l'installation de paquets est lente à proportion. `dsoxlab doctor` dit dans quel
+mode vous êtes, et `provision` attend une machine jusqu'à 20 minutes au lieu
+de 3.
+
+C'est le chemin quand la virtualisation imbriquée **ne peut pas** être activée :
+sous Windows, dès qu'Hyper-V, WSL2, la Plateforme de machine virtuelle ou
+l'intégrité de la mémoire est active, Windows garde VT-x/AMD-V pour lui et
+VirtualBox ne peut pas le transmettre. **[Les labs `vm` sous
+VirtualBox](./virtualbox.fr.md)** rassemble toutes les commandes de ce cas.
 
 > **À lire avant de cocher.** Faire tourner KVM *à l'intérieur de VirtualBox*
-> fonctionne mal, et nous y travaillons. VirtualBox expose une virtualisation
-> imbriquée partielle : assez pour que `/dev/kvm` apparaisse et que libvirt
-> accepte de démarrer une machine, pas assez pour qu'elle s'exécute
-> correctement.
+> fonctionne mal. VirtualBox expose une virtualisation imbriquée partielle :
+> assez pour que `/dev/kvm` apparaisse et que libvirt accepte de démarrer une
+> machine, pas assez pour qu'elle s'exécute correctement.
 >
 > Ce que cela donne, mesuré le 2026-10-10 sur VirtualBox 7 : `dsoxlab
 > provision` crée les trois machines en deux secondes, puis l'une d'elles
@@ -137,19 +152,15 @@ décompresse le disque pendant ce temps.
 > sur 2048 demandés. Ajouter de la mémoire et des processeurs n'y change rien
 > (essayé jusqu'à 16 Go et 8 vCPU), et l'appliance finit par **geler**.
 >
-> Si vous visez les labs `vm`, préférez l'un des deux chemins du tableau
-> ci-dessous. Si vous restez sous VirtualBox, les labs `shell` fonctionnent
-> parfaitement, et ils sont nombreux : la totalité du catalogue Terraform, et
-> une bonne part des autres.
+> Si cela vous arrive, décochez la case, ou gardez-la et imposez l'émulation :
+> `export DSOXLAB_ACCEL=tcg` dans le `~/.bashrc` de l'appliance.
 
 | Ce que vous voulez jouer | Le chemin solide |
 | --- | --- |
 | les labs `vm`, confortablement | **dsoxlab directement sur votre machine Linux** — `uv tool install dsoxlab`, KVM natif, aucune imbrication. C'est le cas d'usage principal de l'outil |
 | les labs `vm`, depuis une machine virtuelle | **l'appliance sous KVM/QEMU** plutôt que VirtualBox : le `.qcow2` est fait pour cela, et l'imbrication KVM-dans-KVM se comporte bien mieux |
+| les labs `vm`, sous VirtualBox | **laissez la case décochée** : les machines sont émulées, lentes mais complètes |
 | les labs `shell` | **VirtualBox convient**, et vous pouvez laisser la case décochée |
-
-
-
 
 Un lab de type `vm` démarre de vraies machines *dans* l'appliance. Il faut donc
 que votre ordinateur autorise une machine virtuelle à en lancer d'autres, ce
@@ -165,7 +176,7 @@ cochée](./assets/appliance-virtualbox-processeur.png)
 
 | Réglage | Valeur | Pourquoi |
 | --- | --- | --- |
-| **Nested VT-x/AMD-V** | coché | sans lui, aucun lab `vm` ne démarre |
+| **Nested VT-x/AMD-V** | coché | sans lui, les labs `vm` tournent en émulation : complets, mais lents |
 | **Number of CPUs** | 4 | l'image le demande, mais l'import ne le reprend pas toujours |
 | **Processing Cap** | 100 % | un import l'a laissé à **1 %** : la machine n'est alors pas lente, elle est inutilisable |
 
@@ -180,7 +191,7 @@ Si la case est grisée, deux causes : sur un hôte Intel, certaines versions de
 VirtualBox n'exposent le réglage qu'en ligne de commande ; et sous Windows,
 **Hyper-V doit être désactivé**, sans quoi il garde la virtualisation pour lui.
 Si rien n'y fait, votre processeur ou votre BIOS ne l'expose pas : les labs
-`shell` restent entièrement jouables.
+`vm` tournent en émulation, et les labs `shell` n'en sont pas affectés.
 
 ---
 
@@ -296,6 +307,8 @@ VM.*
 | Le clavier est en QWERTY | images **jusqu'à la 0.3.1** | depuis la 0.3.2 l'image est en **AZERTY**. Sur une image antérieure : `sudo apt install console-setup keyboard-configuration && sudo dpkg-reconfigure keyboard-configuration` |
 | « Temporary failure in name resolution » | la VM n'a pas de réseau | **Configuration → Réseau**, carte 1 activée en **NAT** |
 | `dsoxlab doctor` dit qu'il manque la virtualisation imbriquée | elle s'active sur **votre** ordinateur, pas dans la VM | [étape 4](#étape-4--pour-les-labs-vm--activer-la-virtualisation-imbriquée), appliance éteinte |
+| `doctor` dit que les VM tournent en émulation logicielle | pas de virtualisation imbriquée : attendu, ce n'est pas une panne | rien à faire ; pour la vitesse, [étape 4](#étape-4--pour-les-labs-vm--activer-la-virtualisation-imbriquée) |
+| La machine d'un lab `vm` occupe un cœur à 100 % et ne répond jamais | la virtualisation imbriquée partielle de VirtualBox | `export DSOXLAB_ACCEL=tcg`, puis `dsoxlab destroy` et de nouveau `provision` |
 | `doctor` dit « RAM : … disponibles pour … déclarés » | la VM est trop petite pour ce catalogue | augmentez sa mémoire, ou jouez les labs `shell` |
 | L'import échoue sur une erreur d'OVF | téléchargement incomplet | revérifiez l'empreinte SHA256 |
 | VMware refuse l'import : « SHA256 digest of file does not match manifest » | un défaut des images **jusqu'à la 0.2.5** — voir plus bas | prenez la 0.3.0 ou une version ultérieure, ou importez avec `ovftool --skipManifestCheck` |

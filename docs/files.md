@@ -102,7 +102,8 @@ looks for them again:
 | `DSOXLAB_TARGET` | Default target of a `vm` lab, when the session sets none |
 | `DSOXLAB_PAGER` | Pager for `course` and `challenge` (then `PAGER`, default `less -RFX`) |
 | `DSOXLAB_LOG` | `DSOXLAB_LOG=debug` is the same as `-vv` |
-| `DSOXLAB_HOST_READY_TIMEOUT` | Seconds to wait for a provisioned host to answer (default 180) |
+| `DSOXLAB_HOST_READY_TIMEOUT` | Seconds to wait for a provisioned host to answer (default 180, 1200 under software emulation) |
+| `DSOXLAB_ACCEL` | How `kvm` machines run: `kvm`, `tcg` (QEMU software emulation) or `auto` (default: `kvm` when `/dev/kvm` exists, `tcg` otherwise) |
 | `DSOXLAB_NO_UPDATE_CHECK` | Set to `1` to silence the daily PyPI version check |
 | `DSOXLAB_PORTAL_LOCAL` | Set to `1` to accept an `http` `learning.portal_url` **towards localhost only**, for whoever is writing a portal. Off by default, and never a catalogue's decision |
 | `DSOXLAB_OUTSCALE_PROFILE`, `DSOXLAB_AWS_PROFILE` | Credentials profile for those providers |

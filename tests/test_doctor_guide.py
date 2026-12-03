@@ -411,10 +411,12 @@ def test_un_provider_a_choisir_n_arrete_plus_le_diagnostic(
 @pytest.mark.parametrize(("candidats", "kvm_present", "attendu"), [
     (["kvm", "incus"], True, "kvm"),
     (["incus", "kvm"], True, "kvm"),
-    # Sans /dev/kvm, aucun hyperviseur local ne marchera : on ne propose plus
-    # KVM pour que `--fix` l'installe en vain (#411).
-    (["kvm", "incus"], False, ""),
-    (["kvm", "incus", "outscale"], False, "outscale"),
+    # Sans /dev/kvm, KVM reste proposé : QEMU émule alors la machine (TCG).
+    # Incus, lui, ne démarre aucune VM sans le périphérique.
+    (["kvm", "incus"], False, "kvm"),
+    (["kvm", "incus", "outscale"], False, "kvm"),
+    (["incus"], False, ""),
+    (["incus", "outscale"], False, "outscale"),
     (["outscale", "incus"], True, "incus"),
     (["outscale"], True, "outscale"),
 ])

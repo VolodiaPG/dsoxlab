@@ -758,6 +758,11 @@ STRINGS: dict[str, str] = {
     "provision_provider_conflict": "Impossible de provisionner sur « {current} » : le provider « {others} » a encore une infra de lab active.\nincus et KVM partagent le nom de réseau et le subnet du lab, ils ne peuvent pas tourner en même temps.\nTermine ou détruis l'autre d'abord :\n  DSOXLAB_PROVIDER={other} dsoxlab destroy",
     "provision_waiting_ssh": "Attente que les hôtes soient joignables (SSH + cloud-init)…",
     "provision_waiting_ssh_host": "Attente de {host} (SSH + cloud-init), tentative {attempt}…",
+    "warn_emulation_logicielle":
+        "Pas de virtualisation matérielle : les machines tournent en émulation "
+        "logicielle (QEMU TCG). Le démarrage prend plusieurs minutes par "
+        "machine, et ce n'est pas une panne : dsoxlab attend SSH jusqu'à 20 "
+        "minutes (DSOXLAB_HOST_READY_TIMEOUT le change).",
     "provision_ssh_timeout": "Délai d'attente dépassé : {error}\nLa VM démarre peut-être encore : relance `dsoxlab run` dans un instant.\nSur une machine modeste, le démarrage simultané de plusieurs VMs sature le CPU et dépasse ce délai. Allonge-le :\n  DSOXLAB_HOST_READY_TIMEOUT=360 dsoxlab provision",
     "confirm_destroy":
         "Détruire toute l'infrastructure du provider {provider} ? "
@@ -1850,6 +1855,16 @@ hors ligne, elle se tait.
         "{device} est absent sur une machine physique : la virtualisation "
         "matérielle est désactivée, donc les labs vm ne peuvent pas tourner "
         "ici. Active VT-x/AMD-V dans le BIOS ou le setup UEFI.",
+    "detail_hw_virt_emulation":
+        "{device} est absent : les VM tourneront en émulation logicielle (QEMU "
+        "TCG). Tous les labs vm marchent, mais lentement : comptez plusieurs "
+        "minutes pour démarrer une machine, davantage pour installer des "
+        "paquets. La virtualisation matérielle (VT-x/AMD-V, ou la "
+        "virtualisation imbriquée dans une VM) les rend rapides.",
+    "detail_hw_virt_emulation_forcee":
+        "émulation logicielle (QEMU TCG) imposée par DSOXLAB_ACCEL=tcg, bien "
+        "que {device} existe : les VM seront lentes. Retirez la variable pour "
+        "utiliser KVM.",
     "detail_hw_virt_denied":
         "{device} existe mais cet utilisateur ne peut pas l'ouvrir : "
         "« provision » ne peut démarrer aucune VM (re-login requis après "

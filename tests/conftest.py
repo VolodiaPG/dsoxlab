@@ -90,6 +90,17 @@ def _git_sans_le_depot_de_l_appelant(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(nom, raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _acceleration_detectee(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``DSOXLAB_ACCEL`` du poste qui joue la suite ne doit rien décider.
+
+    Un développeur qui éprouve l'émulation l'exporte dans son shell : sans ce
+    nettoyage, chaque test qui simule un ``/dev/kvm`` présent tournerait en TCG.
+    Les tests qui en ont besoin la posent eux-mêmes.
+    """
+    monkeypatch.delenv("DSOXLAB_ACCEL", raising=False)
+
+
 # ── un catalogue d'essai, partagé par toute la suite ────────────────────────
 #
 # Il vivait dans `test_json_output.py`, où il a été écrit ; trois fichiers en

@@ -82,8 +82,9 @@ lab of the Terraform catalog. A **`vm`** lab starts real virtual machines next
 to you, and for that your machine has to be able to run them. It needs
 **Linux with KVM**: the packaged hypervisors are KVM/libvirt and Incus. On
 macOS, neither exists, and `vm` labs mean [the appliance](./appliance.md).
-Inside a virtual machine, they also need nested virtualization, enabled on the
-host and not in the guest.
+Inside a virtual machine without nested virtualization (enabled on the host,
+not in the guest), they still run, with their machines emulated by QEMU:
+complete, but several times slower.
 
 **On Windows 11, dsoxlab works under WSL2**, `vm` labs included. Install a
 Linux distribution in WSL2, then dsoxlab inside it, as on any Linux machine.

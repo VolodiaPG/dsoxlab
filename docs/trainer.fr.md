@@ -95,10 +95,22 @@ est concerné, et un catalogue dont tous les labs sont `shell` ne l'appelle jama
 
 ## Faire tourner dsoxlab dans une machine virtuelle
 
-Un lab `vm` a besoin de `/dev/kvm`. Dans une machine virtuelle, cela suppose la
+Un lab `vm` est rapide avec `/dev/kvm`. Dans une machine virtuelle, cela suppose la
 **virtualisation imbriquée**, et l'imbrication est une caractéristique de
 l'**hôte**, pas de l'invité : rien d'installé dans l'invité ne la produit. Elle
 s'active à l'extérieur, invité éteint.
+
+Sans elle, le provider `kvm` marche encore : QEMU **émule** les machines (TCG,
+`type='qemu'` et `cpu mode='maximum'` dans le domaine). Chaque lab se comporte
+de même, vrai noyau et vrais disques compris, mais une machine AlmaLinux 10 met
+environ deux minutes et demie à atteindre son invite de connexion (mesuré sous
+VirtualBox 7.2, 4 processeurs), et les installations de paquets ralentissent à
+proportion. `provision` attend alors SSH jusqu'à 20 minutes au lieu de 3. Incus
+ne sait pas émuler : sans `/dev/kvm`, il n'est pas proposé. `DSOXLAB_ACCEL=tcg`
+impose l'émulation là où `/dev/kvm` existe sans marcher (l'imbrication partielle
+de VirtualBox), et `DSOXLAB_ACCEL=kvm` la refuse. Une machine garde le mode de
+sa création : après un changement, `dsoxlab destroy` puis `provision` la
+recrée.
 
 | Hôte | Où elle s'active |
 | --- | --- |

@@ -99,3 +99,25 @@ variable "autostart" {
   type        = bool
   default     = false
 }
+
+variable "domain_type" {
+  description = "Type de domaine libvirt : `kvm` (virtualisation matérielle), ou `qemu` (émulation logicielle, TCG) sur un poste sans /dev/kvm. Choisi par dsoxlab (infra/libvirt.py:acceleration), forçable par DSOXLAB_ACCEL."
+  type        = string
+  default     = "kvm"
+
+  validation {
+    condition     = contains(["kvm", "qemu"], var.domain_type)
+    error_message = "domain_type vaut kvm ou qemu."
+  }
+}
+
+variable "cpu_mode" {
+  description = "Mode CPU du domaine : `host-passthrough` sous KVM, `maximum` en émulation, où il n'y a pas de processeur hôte à exposer."
+  type        = string
+  default     = "host-passthrough"
+
+  validation {
+    condition     = contains(["host-passthrough", "maximum"], var.cpu_mode)
+    error_message = "cpu_mode vaut host-passthrough ou maximum."
+  }
+}

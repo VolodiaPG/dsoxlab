@@ -747,6 +747,11 @@ STRINGS: dict[str, str] = {
     "provision_provider_conflict": "Cannot provision on '{current}': provider '{others}' still has active lab infrastructure.\nincus and KVM share the lab's network name and subnet, so they can't run at the same time.\nFinish or tear down the other one first:\n  DSOXLAB_PROVIDER={other} dsoxlab destroy",
     "provision_waiting_ssh": "Waiting for hosts to become reachable (SSH + cloud-init)…",
     "provision_waiting_ssh_host": "Waiting for {host} (SSH + cloud-init), attempt {attempt}…",
+    "warn_emulation_logicielle":
+        "No hardware virtualization: the machines run under software emulation "
+        "(QEMU TCG). Booting takes several minutes per machine, which is not a "
+        "failure: dsoxlab waits up to 20 minutes for SSH (DSOXLAB_HOST_READY_TIMEOUT "
+        "changes it).",
     "provision_ssh_timeout": "Host readiness timed out: {error}\nThe VM may still be booting: retry `dsoxlab run` in a moment.\nOn a modest machine, booting several VMs at once saturates the CPU and overruns this delay. Raise it:\n  DSOXLAB_HOST_READY_TIMEOUT=360 dsoxlab provision",
     "confirm_destroy":
         "Destroy the whole {provider} infrastructure? "
@@ -1810,6 +1815,14 @@ silent.
         "{device} is absent on a physical machine: hardware virtualization is "
         "off, so the vm labs cannot run here. Enable VT-x/AMD-V in the BIOS or "
         "UEFI setup.",
+    "detail_hw_virt_emulation":
+        "{device} is absent: the VMs will run under software emulation (QEMU "
+        "TCG). Every vm lab works, but slowly: count several minutes for a "
+        "machine to boot, more for package installs. Hardware virtualization "
+        "(VT-x/AMD-V, or nested virtualization in a VM) makes them fast.",
+    "detail_hw_virt_emulation_forcee":
+        "software emulation (QEMU TCG) forced by DSOXLAB_ACCEL=tcg, although "
+        "{device} exists: the VMs will be slow. Unset the variable to use KVM.",
     "detail_hw_virt_denied":
         "{device} exists but this user cannot open it: `provision` cannot "
         "start any VM (re-login required after joining the kvm group)",

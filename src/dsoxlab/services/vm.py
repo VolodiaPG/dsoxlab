@@ -31,6 +31,7 @@ from pathlib import Path
 import yaml
 
 from ..config import xdg_data_home
+from ..infra import libvirt
 from ..utils.shell import run_command
 
 #: Les distributions que les templates packagés savent démarrer. Un test les
@@ -111,8 +112,11 @@ def provider_par_defaut() -> str | None:
     kvm d'abord : c'est le provider par défaut de tout le contrat, et celui que
     ``doctor --fix`` installe. Rien n'est lancé ici, on regarde seulement si les
     binaires et ``/dev/kvm`` existent : ``doctor`` reste le juge de ce qui marche.
+
+    Sans ``/dev/kvm``, kvm passe encore avant incus : QEMU émule la machine
+    (TCG), alors qu'Incus ne démarre aucune VM sans le périphérique.
     """
-    if shutil.which("virsh") and Path("/dev/kvm").exists():
+    if shutil.which("virsh") and (libvirt.KVM_DEVICE.exists() or libvirt.emulation()):
         return "kvm"
     if shutil.which("incus"):
         return "incus"

@@ -182,7 +182,17 @@ def _hebergement() -> Hebergement:
     return Hebergement(dans_une_vm=None)
 
 
-def _check_hw_virt() -> Check:
+def en_emulation() -> bool:
+    """Les VM KVM de ce poste tourneront-elles en émulation logicielle (TCG) ?
+
+    Lu sur le périphérique de ``services.doctor``, que les tests déplacent, par
+    la même règle que ``provision`` (:func:`~dsoxlab.infra.libvirt.acceleration`) :
+    pas de ``/dev/kvm``, ou ``DSOXLAB_ACCEL=tcg``.
+    """
+    return libvirt_infra.acceleration(_doctor()._KVM_DEVICE) == libvirt_infra.ACCEL_TCG
+
+
+def _check_hw_virt(provider: str = "") -> Check:
     """La virtualisation matérielle, lue là où qemu ira la chercher.
 
     ``virsh version`` répond parfaitement sur une machine sans virtualisation :
@@ -204,7 +214,20 @@ def _check_hw_virt() -> Check:
     L'inaccessible est un état distinct de l'absent : le périphérique existe,
     seul le droit manque, et ``usermod -aG kvm`` le rend, à la session
     suivante seulement, d'où la catégorie.
+
+    **Pour le provider kvm, l'absence n'est plus bloquante** : QEMU émule alors
+    la machine (TCG), lentement mais fidèlement. Le contrôle passe, et son détail
+    dit le prix, pour qu'un démarrage de plusieurs minutes ne passe pas pour une
+    panne. C'est le cas d'une appliance VirtualBox sur un Windows où Hyper-V
+    garde la virtualisation pour lui. Incus, lui, ne sait pas émuler : sans
+    ``provider``, ou pour incus, le contrôle reste celui d'avant.
     """
+    if provider == "kvm" and en_emulation():
+        cle = (
+            "detail_hw_virt_emulation" if not _doctor()._KVM_DEVICE.exists()
+            else "detail_hw_virt_emulation_forcee"
+        )
+        return _check("hw_virt", True, _(cle, device=_doctor()._KVM_DEVICE))
     if not _doctor()._KVM_DEVICE.exists():
         hote: Hebergement = _doctor()._hebergement()
         if hote.dans_une_vm is True:
